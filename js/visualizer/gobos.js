@@ -230,9 +230,12 @@ export function poolDisc(gaussian = false) {
       gradient.addColorStop(r, `rgb(${c},${c},${c})`);
     }
   } else {
+    // A real profile's field: brightest in the middle, about 70% near the
+    // edge, then a quick soft fall-off (not a flat sticker).
     gradient.addColorStop(0, "#fff");
-    gradient.addColorStop(0.7, "#e6e6e6");
-    gradient.addColorStop(0.9, "#555");
+    gradient.addColorStop(0.45, "#e0e0e0");
+    gradient.addColorStop(0.8, "#b4b4b4");
+    gradient.addColorStop(0.92, "#4a4a4a");
     gradient.addColorStop(1, "#000");
   }
   g.fillStyle = gradient;

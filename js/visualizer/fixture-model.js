@@ -439,10 +439,10 @@ export class Fixture {
     this.lens.material.emissive?.setRGB(r * lensLevel, g * lensLevel, b * lensLevel);
     const toCamera = tmpCamera.copy(this.shared.camera.position).sub(lensWorld).normalize();
     const facing = Math.max(0, axis.dot(toCamera));
-    const flare = level * ev * (0.12 + 1.2 * Math.pow(facing, 8));
+    const flare = level * ev * (0.3 + 1.5 * Math.pow(facing, 8));
     this.glow.position.copy(lensWorld).addScaledVector(axis, 0.02);
     this.glow.material.color.setRGB(r * flare, g * flare, b * flare);
-    const size = this.lensRadius * (3 + 9 * Math.pow(facing, 4)) * (0.6 + 0.4 * Math.min(1, this.lumens / 5000));
+    const size = this.lensRadius * (5 + 12 * Math.pow(facing, 4)) * (0.6 + 0.4 * Math.min(1, this.lumens / 5000));
     this.glow.scale.set(size, size, 1);
     this.glow.visible = flare > 0.002;
 

@@ -19,7 +19,13 @@ function open() {
   const g = canvas.getContext("2d");
   g.fillStyle = "#000";
   g.fillRect(0, 0, 64, 64);
-  g.fillStyle = "#fff";
+  // A real lens's field: brightest in the middle, about 70% near the edge.
+  const field = g.createRadialGradient(32, 32, 0, 32, 32, 31);
+  field.addColorStop(0, "#fff");
+  field.addColorStop(0.5, "#dedede");
+  field.addColorStop(0.9, "#b0b0b0");
+  field.addColorStop(1, "#a0a0a0");
+  g.fillStyle = field;
   g.beginPath();
   g.arc(32, 32, 31, 0, Math.PI * 2);
   g.fill();

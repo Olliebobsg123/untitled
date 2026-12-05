@@ -58,8 +58,11 @@ const BEAM_SCALE = LIGHT_SCALE * 0.045 / (4 * Math.PI);
 // Light bouncing off the stage lights everything else a little: the room's
 // surfaces (~500 m², reflecting ~15% on average) share what the lit
 // surfaces reflect.
-const ROOM_AREA = 500;
-const ROOM_REFLECTANCE = 0.15;
+const ROOM_AREA = 220;
+const ROOM_REFLECTANCE = 0.25;
+// A dark theatre is never pitch black to a camera: exit signs, the desk,
+// spill off the stage. Enough to make out the stage, drapes and rig.
+const ROOM_GLOW = 1.2;
 
 // Quality presets. "Auto" starts at High on a Mac (Medium elsewhere) and moves
 // down (or up) with the frame rate. The big costs are pixels (resolution),
@@ -156,7 +159,49 @@ window.__atmosphere = atmosphere; // for tests: how much haze is in the room
 const lightPool = new LightPool(scene);
 const bounce = new THREE.HemisphereLight(0x000000, 0x000000, 1);
 scene.add(bounce);
+const roomGlow = new THREE.AmbientLight(0x8a90a0, 0);
+scene.add(roomGlow);
 const bounceColour = new THREE.Color();
+// Local bounce: light reflected off each lit pool lights what's around it
+// (the legs beside it, the set, the lights above, the performer's face from
+// below) in the pool's colour. A soft light just above the brightest pools,
+// as bright as the light the surface reflects (I = reflected lumens / 2π);
+// pools close together share one. A fixed number, so shaders never change.
+const BOUNCE_LIGHTS = 8;
+const bounceLights = Array.from({ length: BOUNCE_LIGHTS }, () => {
+  const light = new THREE.PointLight(0xffffff, 0, 14, 2);
+  light.castShadow = false;
+  scene.add(light);
+  return light;
+});
+function updateBounceLights(models) {
+  const spots = [];
+  for (const model of models) {
+    const h = model.hit;
+    if (model.onFloor || !h?.point || !h.normal || !(model.state?.level > 0) || model.behindCurtain || h.behindCurtain) continue;
+    const [r, g, b] = model.state.rgb, a = h.albedo;
+    const flux = model.lumens * model.state.level * 0.85;
+    const colour = new THREE.Color(r * a.r, g * a.g, b * a.b).multiplyScalar(flux);
+    const power = colour.r + colour.g + colour.b;
+    if (power <= 0) continue;
+    const at = h.point.clone().addScaledVector(h.normal, 0.6);
+    const near = spots.find(sp => sp.at.distanceToSquared(at) < 2.25);
+    if (near) {
+      // Share a light: its place moves towards the brighter pool.
+      near.at.lerp(at, power / (near.power + power));
+      near.colour.add(colour); near.power += power;
+    } else spots.push({ at, colour, power });
+  }
+  spots.sort((x, y) => y.power - x.power);
+  bounceLights.forEach((light, i) => {
+    const sp = spots[i];
+    if (!sp) { light.intensity = 0; return; }
+    light.position.copy(sp.at);
+    const m = Math.max(sp.colour.r, sp.colour.g, sp.colour.b);
+    light.color.setRGB(sp.colour.r / m, sp.colour.g / m, sp.colour.b / m);
+    light.intensity = (m / (2 * Math.PI)) * shared.lightScale;
+  });
+}
 let shownMachineHaze = -1;
 
 const composer = new EffectComposer(renderer);
@@ -506,6 +551,7 @@ function update() {
   bounceColour.multiplyScalar(shared.lightScale / (ROOM_AREA * (1 - ROOM_REFLECTANCE)));
   bounce.groundColor.copy(bounceColour);
   bounce.color.copy(bounceColour).multiplyScalar(0.35);
+  roomGlow.intensity = ROOM_GLOW * shared.lightScale / LIGHT_SCALE;
   const haze = atmosphere.update(dt, machines, s.haze, stageLight, lights);
   // The haze the hazers and smoke machines are making, beside the Room Haze
   // slider (which is only extra haze on top).
@@ -521,6 +567,7 @@ function update() {
     ball.model.update(dt, state.speed, lights, haze);
   }
   if (lightPool.update(fixtures.values(), shared.lightScale)) shared.shadowsDirty = true;
+  updateBounceLights(fixtures.values());
   // Fixtures without a real light draw their pool as a decal instead.
   const lit = new Set(lightPool.owners);
   for (const model of fixtures.values()) model.poolLit = lit.has(model);
